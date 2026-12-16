@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Android Debug APK
+    name: Build Android debug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -30,13 +30,34 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Download the pinned MobileFaceNet TFLite model
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODEL_URL="https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/mobile_facenet/releases/v0.69.0/mobile_facenet-tflite-float.zip"
+          curl --fail --location --retry 3 --retry-delay 2 "$MODEL_URL" -o /tmp/mobilefacenet-model.zip
+          MODEL_ENTRY="$(unzip -Z1 /tmp/mobilefacenet-model.zip | grep -Ei '\.tflite$' | head -n 1 || true)"
+          if [ -z "$MODEL_ENTRY" ]; then
+            echo "No .tflite model found in the pinned Qualcomm archive."
+            unzip -l /tmp/mobilefacenet-model.zip
+            exit 1
+          fi
+          mkdir -p app/src/main/assets
+          unzip -p /tmp/mobilefacenet-model.zip "$MODEL_ENTRY" > app/src/main/assets/mobilefacenet.tflite
+          MODEL_BYTES="$(stat -c%s app/src/main/assets/mobilefacenet.tflite)"
+          if [ "$MODEL_BYTES" -lt 1000000 ]; then
+            echo "Downloaded model is unexpectedly small: $MODEL_BYTES bytes"
+            exit 1
+          fi
+          echo "MobileFaceNet asset installed: $MODEL_BYTES bytes"
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: SmartSchoolFacePrototype-Debug-APK
+          name: SmartSchoolFacePrototype-0.2.0-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
